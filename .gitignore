@@ -1,0 +1,51 @@
+# 忽略文件
+build/
+bin/
+lib/
+database/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.log
+*.user
+*.suo
+*.o
+*.obj
+*.exe
+*.dll
+*.lib
+*.pdb
+moc_*
+ui_*
+qrc_*
+cmake_install.cmake
+CMakeCache.txt
+CMakeFiles/
+.qmake.stash
+Makefile
+
+# Build output logs
+build_output*.txt
+
+# WorkBuddy workspace data
+.workbuddy/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Temp/debug files
+qmake_output*.txt
+tmp_*.py
+
+# User config (contains API keys)
+config/user_config.json

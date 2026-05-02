@@ -1,0 +1,43 @@
+{
+    "general": {
+        "language": "zh-CN",
+        "theme": "light",
+        "maxFileSize": 104857600,
+        "supportedExtensions": ["txt", "md", "pdf", "docx", "cpp", "h", "hpp", "json", "log", "sql"]
+    },
+    "scanner": {
+        "maxDepth": 0,
+        "followSymlinks": false,
+        "excludePatterns": [".git", "node_modules", "__pycache__", ".svn", "build", "dist", ".idea", ".vscode", "cmake-build-*"],
+        "autoScanInterval": 300
+    },
+    "search": {
+        "maxResults": 100,
+        "snippetLength": 80,
+        "maxSnippets": 3,
+        "bm25_k1": 1.2,
+        "bm25_b": 0.75
+    },
+    "ai": {
+        "apiUrl": "https://api.openai.com/v1/chat/completions",
+        "apiKey": "",
+        "modelName": "gpt-3.5-turbo",
+        "temperature": 0.7,
+        "maxTokens": 2048,
+        "maxContextLength": 4096,
+        "timeout": 60,
+        "topK": 5,
+        "streamEnabled": true,
+        "maxHistoryRounds": 3
+    },
+    "database": {
+        "path": "database/localmind.db",
+        "walMode": true
+    },
+    "logging": {
+        "level": "INFO",
+        "maxFileSize": 10485760,
+        "maxFiles": 30,
+        "logDir": "logs"
+    }
+}
