@@ -105,6 +105,11 @@ void RAGPipeline::onStreamCompleted() {
 
     LOG_INFO(QStringLiteral("RAGPipeline: answer completed (%1 chars)").arg(m_accumulatedAnswer.length()));
 
+    // 空响应告警
+    if (m_accumulatedAnswer.isEmpty()) {
+        LOG_WARN("RAGPipeline: received empty answer from LLM - possible API URL misconfiguration");
+    }
+
     // 保存AI回答到历史（只在有内容时保存）
     if (!m_accumulatedAnswer.isEmpty()) {
         Model::AIMessage assistantMsg;

@@ -44,9 +44,20 @@ QJsonArray LLMClient::buildMessages(const QList<Model::AIMessage>& msgs) {
 }
 
 QNetworkReply* LLMClient::createPostRequest(const QJsonObject& body) {
-    QUrl url(m_apiUrl);
+    QString urlStr = m_apiUrl;
+
+    // 自动补全 API 路径：如果 URL 不以 /chat/completions 或 /completions 结尾，自动追加
+    if (!urlStr.endsWith("/chat/completions") && !urlStr.endsWith("/completions")) {
+        if (!urlStr.endsWith("/")) {
+            urlStr += "/";
+        }
+        urlStr += "chat/completions";
+        LOG_INFO(QStringLiteral("LLMClient: auto-appended /chat/completions to URL: %1").arg(urlStr));
+    }
+
+    QUrl url(urlStr);
     if (!url.isValid()) {
-        LOG_ERROR(QStringLiteral("LLMClient: invalid API URL '%1'").arg(m_apiUrl));
+        LOG_ERROR(QStringLiteral("LLMClient: invalid API URL '%1'").arg(urlStr));
         return nullptr;
     }
 
@@ -325,7 +336,7 @@ void LLMClient::testConnection() {
     QList<Model::AIMessage> testMsgs;
     Model::AIMessage msg;
     msg.role = Model::MessageRole::User;
-    msg.content = "Hello";
+    msg.content = "Hi";
     testMsgs.append(msg);
 
     QPointer<QNetworkReply> testReply;
@@ -334,9 +345,37 @@ void LLMClient::testConnection() {
     body["model"] = m_model;
     body["messages"] = buildMessages(testMsgs);
     body["stream"] = false;
-    body["max_tokens"] = 5;
+    body["max_tokens"] = 3;
 
-    QNetworkReply* reply = createPostRequest(body);
+    // 自动补全 API 路径
+    QString urlStr = m_apiUrl;
+    if (!urlStr.endsWith("/chat/completions") && !urlStr.endsWith("/completions")) {
+        if (!urlStr.endsWith("/")) {
+            urlStr += "/";
+        }
+        urlStr += "chat/completions";
+    }
+
+    QUrl url(urlStr);
+    if (!url.isValid()) {
+        emit connectionTestResult(false, "API URL 无效");
+        return;
+    }
+
+    LOG_INFO(QStringLiteral("LLMClient: test connection to %1 (model=%2)").arg(urlStr).arg(m_model));
+
+    QNetworkRequest request(url);
+    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    request.setRawHeader("Authorization", QString("Bearer %1").arg(m_apiKey).toUtf8());
+
+    QSslConfiguration ssl = QSslConfiguration::defaultConfiguration();
+    ssl.setPeerVerifyMode(QSslSocket::AutoVerifyPeer);
+    request.setSslConfiguration(ssl);
+
+    QJsonDocument doc(body);
+    QByteArray data = doc.toJson(QJsonDocument::Compact);
+
+    QNetworkReply* reply = m_networkMgr->post(request, data);
     if (!reply) {
         emit connectionTestResult(false, "无法创建请求");
         return;
@@ -345,26 +384,57 @@ void LLMClient::testConnection() {
     testReply = reply;
 
     QPointer<QNetworkReply> safeReply(reply);
-    QTimer::singleShot(m_timeout * 1000 + 5000, this, [this, safeReply]() {
+    // 测试连接用较短超时：30 秒
+    QTimer::singleShot(30000, this, [this, safeReply]() {
         if (safeReply && safeReply->isRunning()) {
             safeReply->abort();
-            emit connectionTestResult(false, "连接超时");
+            LOG_ERROR("LLMClient: test connection timed out (30s)");
+            emit connectionTestResult(false, "连接超时（30秒无响应），请检查网络或更换模型");
         }
     });
 
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
         reply->deleteLater();
 
+        int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+
+        // 读取响应体用于日志
+        QByteArray responseData = reply->readAll();
+        QString bodyPreview = QString::fromUtf8(responseData.left(200));
+
         if (reply->error() != QNetworkReply::NoError) {
-            emit connectionTestResult(false, reply->errorString());
+            LOG_ERROR(QStringLiteral("LLMClient: test connection failed - HTTP %1: %2")
+                      .arg(statusCode).arg(reply->errorString()));
+
+            if (statusCode == 401) {
+                emit connectionTestResult(false, "API Key 无效（HTTP 401）");
+            } else if (statusCode == 404) {
+                emit connectionTestResult(false, "API 端点不存在（HTTP 404），请检查 URL 是否正确");
+            } else if (statusCode == 429) {
+                // 429 表示连接和 Key 都是有效的，只是被限速了
+                LOG_INFO("LLMClient: test connection got 429 (rate limited) - connection is valid");
+                emit connectionTestResult(true, "连接成功（当前被限速，稍后可正常使用）");
+            } else {
+                emit connectionTestResult(false, QString("HTTP %1: %2").arg(statusCode).arg(reply->errorString()));
+            }
             return;
         }
 
-        int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        if (statusCode == 200) {
+        // HTTP 200 - 验证响应体
+        LOG_INFO(QStringLiteral("LLMClient: test connection got HTTP 200, body: %1").arg(bodyPreview));
+
+        QJsonDocument jsonDoc = QJsonDocument::fromJson(responseData);
+        if (jsonDoc.isObject() && jsonDoc["choices"].isArray()) {
             emit connectionTestResult(true, "连接成功");
+        } else if (jsonDoc.isObject() && jsonDoc["error"].isObject()) {
+            // API 返回了错误格式（如模型不存在），但连接本身是通的
+            QJsonObject errObj = jsonDoc["error"].toObject();
+            QString errMsg = errObj["message"].toString();
+            LOG_WARN(QStringLiteral("LLMClient: test connection got API error: %1").arg(errMsg));
+            emit connectionTestResult(true, QString("连接成功（API 提示: %1）").arg(errMsg));
         } else {
-            emit connectionTestResult(false, QString("服务器返回 HTTP %1").arg(statusCode));
+            LOG_WARN("LLMClient: test connection got unexpected response format");
+            emit connectionTestResult(true, "连接成功（响应格式异常，可能模型配置有误）");
         }
     });
 }
