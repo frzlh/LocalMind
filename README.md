@@ -4,15 +4,8 @@ AI增强本地知识库与全文检索桌面平台
 
 ## 技术栈
 
-- C++17 / Qt 6 / SQLite / CMake
+- C++14 / Qt 6 / SQLite / CMake
 
-## 构建
-
-```bash
-mkdir build && cd build
-cmake .. -DCMAKE_PREFIX_PATH=<Qt6安装路径>
-cmake --build . --config Release
-```
 
 ## 功能
 
